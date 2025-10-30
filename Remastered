@@ -1,0 +1,206 @@
+--// Verificação básica
+if not game:IsLoaded() then
+    game.Loaded:Wait()
+end
+
+--// Serviços e variáveis essenciais
+local plr = game:GetService("Players").LocalPlayer
+local cam = workspace.CurrentCamera
+local rs = game:GetService("RunService")
+local uis = game:GetService("UserInputService")
+local mouse = plr:GetMouse()
+
+--// Aimbot Config
+local aimbotOn = false
+local aimStrength = 0.3
+local aimRange = 150
+
+--// GUI Principal Modernizada
+local ScreenGui = Instance.new("ScreenGui")
+ScreenGui.Name = "SL_UI"
+ScreenGui.ResetOnSpawn = false
+pcall(function()
+    ScreenGui.Parent = gethui and gethui() or plr:WaitForChild("PlayerGui")
+end)
+
+local Frame = Instance.new("Frame")
+Frame.Size = UDim2.new(0, 250, 0, 180)
+Frame.Position = UDim2.new(0.78, 0, 0.15, 0)
+Frame.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+Frame.BorderSizePixel = 0
+Frame.Active = true
+Frame.Draggable = true
+Frame.ClipsDescendants = true
+Frame.ZIndex = 10
+Frame.Parent = ScreenGui
+
+local corner = Instance.new("UICorner")
+corner.CornerRadius = UDim.new(0, 12)
+corner.Parent = Frame
+
+local shadow = Instance.new("ImageLabel")
+shadow.Name = "Shadow"
+shadow.AnchorPoint = Vector2.new(0.5, 0.5)
+shadow.Position = UDim2.new(0.5, 0, 0.5, 0)
+shadow.Size = UDim2.new(1, 40, 1, 40)
+shadow.ZIndex = 9
+shadow.BackgroundTransparency = 1
+shadow.Image = "rbxassetid://1316045217"
+shadow.ImageTransparency = 0.5
+shadow.ScaleType = Enum.ScaleType.Slice
+shadow.SliceCenter = Rect.new(10, 10, 118, 118)
+shadow.Parent = Frame
+
+local UIListLayout = Instance.new("UIListLayout")
+UIListLayout.Parent = Frame
+UIListLayout.Padding = UDim.new(0, 8)
+UIListLayout.SortOrder = Enum.SortOrder.LayoutOrder
+
+--// Botão com estilo
+local function createButton(text)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, -20, 0, 36)
+    btn.BackgroundColor3 = Color3.fromRGB(45, 45, 45)
+    btn.TextColor3 = Color3.fromRGB(235, 235, 235)
+    btn.Font = Enum.Font.GothamSemibold
+    btn.TextSize = 17
+    btn.Text = text
+    btn.BorderSizePixel = 0
+    btn.Parent = Frame
+
+    local btnCorner = Instance.new("UICorner")
+    btnCorner.CornerRadius = UDim.new(0, 10)
+    btnCorner.Parent = btn
+
+    return btn
+end
+
+--// Slider com estilo
+local function createSlider(min, max, default, labelText)
+    local sliderFrame = Instance.new("Frame")
+    sliderFrame.Size = UDim2.new(1, -20, 0, 48)
+    sliderFrame.BackgroundTransparency = 1
+    sliderFrame.Parent = Frame
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Text = labelText .. " (" .. default .. ")"
+    lbl.TextColor3 = Color3.fromRGB(180, 180, 180)
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 14
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.BackgroundTransparency = 1
+    lbl.Size = UDim2.new(1, 0, 0, 20)
+    lbl.Parent = sliderFrame
+
+    local sliderBg = Instance.new("Frame")
+    sliderBg.Size = UDim2.new(1, 0, 0, 12)
+    sliderBg.Position = UDim2.new(0, 0, 0, 26)
+    sliderBg.BackgroundColor3 = Color3.fromRGB(55, 55, 55)
+    sliderBg.BorderSizePixel = 0
+    sliderBg.Parent = sliderFrame
+
+    local bgCorner = Instance.new("UICorner")
+    bgCorner.CornerRadius = UDim.new(0, 6)
+    bgCorner.Parent = sliderBg
+
+    local sliderFill = Instance.new("Frame")
+    sliderFill.Size = UDim2.new((default - min) / (max - min), 0, 1, 0)
+    sliderFill.BackgroundColor3 = Color3.fromRGB(0, 170, 255)
+    sliderFill.BorderSizePixel = 0
+    sliderFill.Parent = sliderBg
+
+    local fillCorner = Instance.new("UICorner")
+    fillCorner.CornerRadius = UDim.new(0, 6)
+    fillCorner.Parent = sliderFill
+
+    local function updateSlider(input)
+        local pos = input.Position.X - sliderBg.AbsolutePosition.X
+        local size = math.clamp(pos / sliderBg.AbsoluteSize.X, 0, 1)
+        sliderFill.Size = UDim2.new(size, 0, 1, 0)
+        local value = math.floor(min + size * (max - min))
+        lbl.Text = labelText .. " (" .. value .. ")"
+        return value
+    end
+
+    sliderBg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 then
+            local val = updateSlider(input)
+            sliderBg.InputChanged:Connect(function(move)
+                if move.UserInputType == Enum.UserInputType.MouseMovement then
+                    val = updateSlider(move)
+                    pcall(function()
+                        sliderFrame.Value = val
+                    end)
+                end
+            end)
+            sliderFrame.Value = val
+        end
+    end)
+
+    sliderFrame.Value = default
+    return sliderFrame
+end
+
+--// Criação dos controles
+local toggleAimbotBtn = createButton("Toggle Aimbot (Q): OFF")
+local strengthSlider = createSlider(1, 100, aimStrength * 100, "Aim Strength")
+
+--// Lógica de mira
+local function getClosestTarget()
+    local closest, shortestDist = nil, math.huge
+    for _, player in pairs(game.Players:GetPlayers()) do
+        if player ~= plr and player.Character and player.Character:FindFirstChild("Head") and player.Character:FindFirstChild("Humanoid") and player.Character.Humanoid.Health > 0 then
+            local screenPos, onScreen = cam:WorldToViewportPoint(player.Character.Head.Position)
+            if onScreen then
+                local dist = (Vector2.new(screenPos.X, screenPos.Y) - Vector2.new(mouse.X, mouse.Y)).Magnitude
+                if dist < shortestDist and dist < aimRange then
+                    shortestDist = dist
+                    closest = player.Character.Head
+                end
+            end
+        end
+    end
+    return closest
+end
+
+--// Bind da tecla Q
+uis.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed and input.KeyCode == Enum.KeyCode.Q then
+        aimbotOn = not aimbotOn
+        toggleAimbotBtn.Text = "Toggle Aimbot (Q): " .. (aimbotOn and "ON" or "OFF")
+    end
+end)
+
+--// Atualização de força
+strengthSlider:GetPropertyChangedSignal("Value"):Connect(function()
+    aimStrength = strengthSlider.Value / 100
+end)
+
+--// Render loop para mira
+rs.RenderStepped:Connect(function()
+    if aimbotOn then
+        local target = getClosestTarget()
+        if target then
+            local camPos = cam.CFrame.Position
+            local lookPos = camPos:Lerp(target.Position, aimStrength)
+            cam.CFrame = CFrame.new(camPos, lookPos)
+        end
+    end
+end)
+
+--// Setup da EXP visual local
+local function setupEXP()
+    local stats = plr:FindFirstChild("leaderstats") or Instance.new("Folder", plr)
+    stats.Name = "leaderstats"
+    local exp = stats:FindFirstChild("EXP") or Instance.new("IntValue", stats)
+    exp.Name = "EXP"
+    exp.Value = exp.Value or 0
+
+    task.spawn(function()
+        while task.wait(5) do
+            exp.Value += 10
+        end
+    end)
+end
+
+setupEXP()
